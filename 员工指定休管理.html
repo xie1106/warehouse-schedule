@@ -1292,7 +1292,7 @@
         try {
             const monthStr = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
             const data = await supaFetch('designated_rest', {
-                query: `?employee_id=eq.${encodeURIComponent(empNameToId[currentEmployee] || currentEmployee)}&month=eq.${monthStr}&select=dates,leave_types,submitted`
+                query: `?employee_id=eq.${encodeURIComponent(empNameToId[currentEmployee] || currentEmployee)}&month=eq.${monthStr}&select=dates,leave_types,submitted&order=created_at.desc&limit=1`
             });
 
             if (data.length > 0 && data[0].dates) {
@@ -1619,13 +1619,17 @@
             // 读取当月所有 designated_rest 记录
             const monthStr = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
             const data = await supaFetch('designated_rest', {
-                query: `?month=eq.${monthStr}&select=employee_id,submitted,dates`
+                query: `?month=eq.${monthStr}&select=employee_id,submitted,dates,submitted_at,created_at`
             });
 
             const submittedMap = {};
+            // 按created_at降序，每个员工只取最新一条记录
+            data.sort((a, b) => (b.submitted_at || b.created_at || '').localeCompare(a.submitted_at || a.created_at || ''));
             data.forEach(record => {
+                const empName = empIdToName[record.employee_id] || record.employee_id;
+                if (submittedMap[empName]) return; // 已有更新的记录，跳过
                 if (record.submitted && record.dates && record.dates.length > 0) {
-                    submittedMap[empIdToName[record.employee_id] || record.employee_id] = record.dates;
+                    submittedMap[empName] = record.dates;
                 }
             });
 
