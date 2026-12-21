@@ -1,8 +1,10 @@
 """Minimal JST read-only client. Never print credentials or raw API errors."""
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
+import re
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -83,6 +85,16 @@ class Client:
                 continue
             if type(code) not in (int, str) or code not in (0, "0"):
                 safe = str(code) if type(code) == int or (isinstance(code, str) and code.lstrip("-").isdigit()) else "unknown"
+                message = str(payload.get("msg") or payload.get("message") or "")
+                if safe == "110" and "白名单" in message:
+                    addresses = []
+                    for candidate in re.findall(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])", message):
+                        try:
+                            addresses.append(str(ipaddress.IPv4Address(candidate)))
+                        except ipaddress.AddressValueError:
+                            continue
+                    if addresses:
+                        raise SyncError(f"接口 {path} 返回错误码 110；聚水潭识别的出口 IP {', '.join(dict.fromkeys(addresses))} 不在应用 IP 白名单中")
                 raise SyncError(f"接口 {path} 返回错误码 {safe}；请检查权限、令牌及请求参数")
             return payload
 
