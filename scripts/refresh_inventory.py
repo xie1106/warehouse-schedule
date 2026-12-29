@@ -3,10 +3,12 @@ import argparse
 import base64
 from datetime import datetime
 import hashlib
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
 import tempfile
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -24,13 +26,21 @@ def github(token, path, body=None):
                   method="GET" if body is None else "PUT",
                   headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
                            "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "warehouse-stock-sync"})
-    try:
-        with urlopen(req, timeout=90) as response:
-            return json.load(response)
-    except HTTPError as error:
-        raise SyncError(f"GitHub HTTP {error.code}；请检查权限或并发更新") from None
-    except (URLError, TimeoutError, ValueError):
-        raise SyncError("GitHub 请求失败；请检查线上提交状态后重试") from None
+    attempts = 3 if body is None else 1
+    for attempt in range(attempts):
+        try:
+            with urlopen(req, timeout=90) as response:
+                return json.load(response)
+        except HTTPError as error:
+            if error.code in (429, 502, 503, 504) and attempt + 1 < attempts:
+                time.sleep(2 ** (attempt + 1))
+                continue
+            raise SyncError(f"GitHub HTTP {error.code}；请检查权限或并发更新") from None
+        except (URLError, TimeoutError, ValueError, HTTPException, ConnectionError):
+            if attempt + 1 < attempts:
+                time.sleep(2 ** (attempt + 1))
+                continue
+            raise SyncError("GitHub 请求失败；请检查线上提交状态后重试") from None
 
 
 def main():
