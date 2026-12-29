@@ -5,7 +5,7 @@
 ## 库存逻辑
 
 - `/open/webapi/wmsapi/pack/pagequerypackanditems`：`pack_type=Bin`、`wms_co_id=10188262`，包含边界的 `pack_item_id_begin` 游标分页。合并同仓位同 SKU 的批次，校验重复 ID、数量及主仓 `wh_id=1`。
-- `/open/sku/query`：每批100个 SKU，分页取得款号及品名。缺少商品资料则停止发布。
+- `/open/sku/query`：每批100个 SKU，分页取得款号及品名。按用户要求，接口正常但查不到商品资料的 SKU 不再阻断更新；保留真实库存及已有资料，新 SKU 标为“资料待补”，缺失款号按 SKU 独立汇总。页面显示资料待补的 SKU 数及库存件数。接口错误、分页异常和库存校验失败仍停止发布。
 - 全量替换 `SKU_DETAIL.k` 和 `STYLES.inv`，消失的旧库存清零。A–H 以外不计入当前热力图。
 - 保留真实特殊仓位和子格，如 `A-1-1`、`E-02-08-1-1`。“查看当前库存”支持实际仓位、SKU、款号和品名搜索。
 
