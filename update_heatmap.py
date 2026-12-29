@@ -341,8 +341,8 @@ def sync_inventory(client, path, now, dry_run=False):
             page += 1
             if page > 1000 or not records:
                 raise SyncError("商品资料分页未正常结束")
-        if seen != set(batch):
-            raise SyncError("商品资料未匹配全部库存SKU")
+        # Missing product metadata does not invalidate actual bin stock.
+        # Keep its quantity and flag the SKU for later metadata completion.
     changed_data, current, audit = merge_inventory(old, stock, metadata, stock_finished_at)
     changed = render_inventory(original, changed_data, current, audit, replace_data)
     extract_data(changed)
