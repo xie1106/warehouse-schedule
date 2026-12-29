@@ -67,9 +67,10 @@ def merge_inventory(old, stock, sku_metadata, updated_at):
         item = detail.setdefault(code, {}).setdefault(sku, {"s": sku, "q": None, "history_available": False})
         item["k"] = qty
         info = sku_metadata.get(sku, {})
+        item["metadata_missing"] = sku not in sku_metadata
         item["i"] = str(info.get("i_id") or item.get("i") or sku)
-        item["n"] = str(info.get("category") or item.get("n") or "")
-        item["product_name"] = str(info.get("name") or "")
+        item["n"] = str(info.get("category") or item.get("n") or ("资料待补" if item["metadata_missing"] else ""))
+        item["product_name"] = str(info.get("name") or item.get("product_name") or ("资料待补" if item["metadata_missing"] else ""))
     styles = {key: {**value, "inv": 0, "bins": [], "bin_count": 0} for key, value in old["STYLES"].items()}
     style_skus, style_bins = defaultdict(set), defaultdict(set)
     for code, items in detail.items():
@@ -95,7 +96,8 @@ def merge_inventory(old, stock, sku_metadata, updated_at):
         entry["days"] = max(0, int(entry["inv"] / daily)) if daily > 0 else 999
     current = [{"bin": code, "s": sku, "k": qty,
                 "i": detail[code][sku].get("i", sku), "n": detail[code][sku].get("n", ""),
-                "name": detail[code][sku].get("product_name", "")}
+                "name": detail[code][sku].get("product_name", ""),
+                "metadata_missing": detail[code][sku].get("metadata_missing", False)}
                for (code, sku), qty in sorted(quantities.items()) if qty]
     total = sum(row["k"] for row in current)
     if total != sum(s["inv"] for s in styles.values()):
@@ -105,6 +107,8 @@ def merge_inventory(old, stock, sku_metadata, updated_at):
             "bin_count": len({r["bin"] for r in current}), "sku_count": len({r["s"] for r in current}),
             "bin_sku_count": len(current), "source_rows": len(stock), "excluded_area_qty": dict(ignored),
             "outbound_updated": False, "outbound_as_of": None,
+            "missing_metadata_sku_count": len({r["s"] for r in current if r["metadata_missing"]}),
+            "missing_metadata_qty": sum(r["k"] for r in current if r["metadata_missing"]),
             "special_bin_count": len({r["bin"] for r in current if not re.fullmatch(r"[A-Z]+-\d+-\d+-\d+", r["bin"])})}
     return {"SKU_DETAIL": {code: list(items.values()) for code, items in detail.items()}, "STYLES": styles}, current, meta
 
@@ -134,11 +138,13 @@ function renderCurrentStock(query){
 def render_inventory(original, changed_data, current, meta, replace_data):
     changed = replace_data(original, changed_data)
     marker, end = '<!-- JST_INVENTORY_STATUS -->', '<!-- /JST_INVENTORY_STATUS -->'
+    missing_note = (f'<br>商品资料待补：{meta["missing_metadata_sku_count"]} 个SKU、{meta["missing_metadata_qty"]:,} 件；真实库存已计入，缺失款号暂按SKU单独汇总。'
+                    if meta.get("missing_metadata_sku_count") else '')
     banner = (marker + '<div style="padding:8px 20px;background:#e8f5e9;color:#245c32;font-size:13px">'
               f'库存更新：{meta["updated_at"][:19].replace("T", " ")}（北京时间）｜主仓 A–H 区：{meta["qty"]:,} 件。'
               '<button onclick="showCurrentStock()" style="margin:0 8px;padding:5px 10px;cursor:pointer">查看当前库存</button>'
               '<br>出库热度、关联购买仍为历史数据，截止时间待核实；可销天数暂按历史出库估算。特殊仓位及子格在“当前库存”中按实际编号查询。'
-              '</div>' + end)
+              + missing_note + '</div>' + end)
     if marker in changed:
         start = changed.index(marker)
         finish = changed.index(end, start) + len(end)
